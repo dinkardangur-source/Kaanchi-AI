@@ -25,7 +25,20 @@ let current='',stream=null,objectURL=null,cameraSequence=0;
 function status(text){$('#device-status').textContent=text;}
 function stopCamera(){cameraSequence++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}const video=$('#device-video');video.pause();video.srcObject=null;video.hidden=true;$('#capture-photo').hidden=true;}
 function clearPreview(){stopCamera();if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}$('#device-preview').removeAttribute('src');$('#device-preview').hidden=true;$('#device-download-photo').hidden=true;$('#device-files').replaceChildren();$('#device-files').hidden=true;}
-function download(data,name,mime){const blob=data instanceof Blob?data:new Blob([data],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function download(data,name,mime){
+ const blob=data instanceof Blob?data:new Blob([data],{type:mime});
+ if(window.Capacitor?.isNativePlatform?.()){
+  try{
+   const plugins=window.Capacitor.Plugins;
+   const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+   const safeName=String(name).replace(/[^\p{L}\p{N}._-]+/gu,'_').replace(/^\.+/,'')||'kaanchi-file';
+   const result=await plugins.Filesystem.writeFile({path:'exports/'+Date.now()+'-'+safeName,data:base64,directory:'CACHE',recursive:true});
+   await plugins.Share.share({title:'Kaanchi file',files:[result.uri],dialogTitle:'Choose where to save or open your file'});
+   return true;
+  }catch(e){status('File export cancelled or unavailable on this Android device.');return false;}
+ }
+ const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
+}
 function imagePreview(file){if(!file||!file.type.startsWith('image/')){status('No supported image selected.');return;}if(objectURL)URL.revokeObjectURL(objectURL);objectURL=URL.createObjectURL(file);const img=$('#device-preview');img.src=objectURL;img.hidden=false;status('Image opened locally.');}
 function listNames(names){const list=$('#device-files');list.replaceChildren();for(const name of names.slice(0,100)){const li=document.createElement('li');li.textContent=name;list.append(li);}list.hidden=false;status(names.length?names.length>100?'Showing the first 100 entries.':'Showing '+names.length+' selected entries.':'The folder is empty.');}
 async function folder(){
@@ -65,9 +78,10 @@ export function initializeDeviceTools(){
  $('#folder-input').addEventListener('change',e=>listNames([...e.target.files].slice(0,101).map(f=>f.webkitRelativePath||f.name)));
  $('#files-input').addEventListener('change',e=>listNames([...e.target.files].slice(0,101).map(f=>f.name)));
  $('#image-input').addEventListener('change',e=>imagePreview(e.target.files[0]));
+ $('#device-download-photo').addEventListener('click',async e=>{if(!window.Capacitor?.isNativePlatform?.()||!objectURL)return;e.preventDefault();const name=e.currentTarget.download||'kaanchi-photo.jpg';try{const blob=await (await fetch(objectURL)).blob();await download(blob,name,blob.type);}catch{status('Unable to export this photo.');}});
  $('#photo-input').addEventListener('change',e=>{const f=e.target.files[0];imagePreview(f);if(f&&objectURL){const save=$('#device-download-photo');save.href=objectURL;save.download=f.name||'kaanchi-photo.jpg';save.hidden=false;}});
  $('#capture-photo').addEventListener('click',capture);
- $('#device-share').addEventListener('click',async()=>{const text=$('#device-value').value.trim();if(!text)return status('Write your message first.');try{if(navigator.share){await navigator.share({title:$('#device-name').value||'Message',text});status('Share sheet opened. Check the destination before sending.');}else status('Sharing is unavailable; use Copy message.');}catch(e){status(e.name==='AbortError'?'Sharing cancelled.':'Sharing unavailable; use Copy message.');}});
+ $('#device-share').addEventListener('click',async()=>{const text=$('#device-value').value.trim();if(!text)return status('Write your message first.');try{if(window.Capacitor?.isNativePlatform?.()){await window.Capacitor.Plugins.Share.share({title:$('#device-name').value||'Message',text,dialogTitle:'Choose message destination'});status('Share sheet opened. Check the destination before sending.');}else if(navigator.share){await navigator.share({title:$('#device-name').value||'Message',text});status('Share sheet opened. Check the destination before sending.');}else status('Sharing is unavailable; use Copy message.');}catch(e){status(e.name==='AbortError'?'Sharing cancelled.':'Sharing unavailable; use Copy message.');}});
  $('#device-confirm').addEventListener('click',async()=>{
   const title=$('#device-name').value.trim(),value=$('#device-value').value.trim(),spec=actions[current];
   try{
@@ -76,8 +90,8 @@ export function initializeDeviceTools(){
    else if(current==='open_camera'||current==='take_photo'){if(stream){status('The camera preview is already on.');return;}await camera();}
    else if(current==='open_image'){$('#image-input').value='';$('#image-input').click();}
    else if(spec?.link){window.open(spec.link,'_blank','noopener,noreferrer');status('Microsoft’s web app was requested in a new tab. Sign in if necessary.');}
-   else if(current==='create_word'){if(!value)return status('Enter some document text first.');download(makeWord(title||'Kaanchi document',value),filename(title||'Kaanchi document','docx'),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');status('Word file created. Check your downloads.');}
-   else if(current==='create_excel'){if(!value)return status('Enter spreadsheet rows first.');download(makeExcel(value),filename(title||'Kaanchi spreadsheet','xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');status('Excel file created. Check your downloads.');}
+   else if(current==='create_word'){if(!value)return status('Enter some document text first.');if(await download(makeWord(title||'Kaanchi document',value),filename(title||'Kaanchi document','docx'),'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))status('Word file created. Check your downloads or selected app.');}
+   else if(current==='create_excel'){if(!value)return status('Enter spreadsheet rows first.');if(await download(makeExcel(value),filename(title||'Kaanchi spreadsheet','xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))status('Excel file created. Check your downloads or selected app.');}
    else if(current==='create_image'){if(!value)return status('Enter card text first.');pictureCard(title,value);status('PNG text card created. Check your downloads.');}
   }catch(e){status('Could not complete this action: '+(e.message||'Permission or browser limitation.'));}
  });

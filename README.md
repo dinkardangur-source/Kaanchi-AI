@@ -18,3 +18,7 @@ python -m http.server 8000 --directory dist
 ```
 
 Open http://localhost:8000. For device installation or microphone/camera access, serve the dist directory over HTTPS (localhost also works for development). Typed commands work without a voice service. For live voice, enter an authorized agent ID in the Voice agent ID field; it is saved in your browser only. Configure the agent client tools according to the app source. Do not commit agent IDs, API keys, account credentials, or private hosting files. This public source does not include the owner’s live private voice agent.
+
+## Android APK
+
+The Android GitHub Actions workflow builds a separate installable debug-signed test APK (package `com.dinkar.kaanchiai`). Download the `Kaanchi-AI-Android-test` artifact from the successful workflow run and unzip it. This is not a production signing baseline; use a permanent owner-controlled signing key before distributing a production APK. The app requires an authorized voice agent ID for optional ElevenLabs calls. Verify microphone/camera permissions, file picker and share/export behavior on the actual device. Typed time, notes, timer and Office commands work locally.
