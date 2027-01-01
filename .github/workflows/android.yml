@@ -1,7 +1,5 @@
 name: Build Kaanchi AI Android audio-permission fix APK
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

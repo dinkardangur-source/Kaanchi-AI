@@ -63,10 +63,11 @@ function pictureCard(title,text){
 export function requestDeviceAction(action,title='',value=''){
  const spec=actions[action];if(!spec)return {ok:false,message:'This device action is unavailable. Do not execute arbitrary device commands.'};
  if(typeof title!=='string'||typeof value!=='string'||title.length>150||value.length>20000)return {ok:false,message:'The title or content is too long.'};
- clearPreview();current=action;$('#device-title').textContent=spec.label;$('#device-description').textContent=spec.description;$('#device-form').hidden=!spec.form;$('#device-name-label').textContent=spec.title||'Title';$('#device-value-label').textContent=spec.body||'Content';$('#device-name').value=title;$('#device-value').value=value;
- $('#device-confirm').textContent=spec.confirm;$('#device-confirm').hidden=false;$('#device-share').hidden=action!=='compose_message';$('#photo-input').hidden=true;$('#files-input').hidden=true;
+ const offlineOffice=document.documentElement.dataset.offline==='true'&&Boolean(spec.link);const confirmText=offlineOffice?'Open installed Office app':spec.confirm;
+ clearPreview();current=action;$('#device-title').textContent=spec.label;$('#device-description').textContent=offlineOffice?'Open the installed Microsoft Office app if available. If not, create a file and share it to a compatible app.':spec.description;$('#device-form').hidden=!spec.form;$('#device-name-label').textContent=spec.title||'Title';$('#device-value-label').textContent=spec.body||'Content';$('#device-name').value=title;$('#device-value').value=value;
+ $('#device-confirm').textContent=confirmText;$('#device-confirm').hidden=false;$('#device-share').hidden=action!=='compose_message';$('#photo-input').hidden=true;$('#files-input').hidden=true;
  status('Ready for your review.');if(!$('#device-dialog').open)$('#device-dialog').showModal();
- return {ok:true,pending_confirmation:true,message:'Opened '+spec.label+' review. Tell the user to tap '+spec.confirm+' in the app; the requested action has NOT been completed yet.'};
+ return {ok:true,pending_confirmation:true,message:'Review '+spec.label+'. Tap '+confirmText+' to proceed; the action has not yet been completed.'};
 }
 export function initializeDeviceTools(){
  document.querySelectorAll('[data-device-action]').forEach(b=>b.addEventListener('click',()=>requestDeviceAction(b.dataset.deviceAction,'','')));
@@ -89,7 +90,7 @@ export function initializeDeviceTools(){
    else if(current==='open_folder')await folder();
    else if(current==='open_camera'||current==='take_photo'){if(stream){status('The camera preview is already on.');return;}await camera();}
    else if(current==='open_image'){$('#image-input').value='';$('#image-input').click();}
-   else if(spec?.link){window.open(spec.link,'_blank','noopener,noreferrer');status('Microsoft’s web app was requested in a new tab. Sign in if necessary.');}
+   else if(spec?.link){if(document.documentElement.dataset.offline==='true'){if(!window.Capacitor?.isNativePlatform?.())return status('Opening an installed Office app requires Android. Create a file to open locally.');await window.Capacitor.Plugins.OfflineSpeech.openOffice({app:current==='open_word'?'word':'excel'});status('Requested installed Office app.');}else{window.open(spec.link,'_blank','noopener,noreferrer');status('Microsoft’s web app was requested in a new tab. Sign in if necessary.');}}
    else if(current==='create_word'){if(!value)return status('Enter some document text first.');if(await download(makeWord(title||'Kaanchi document',value),filename(title||'Kaanchi document','docx'),'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))status('Word file created. Check your downloads or selected app.');}
    else if(current==='create_excel'){if(!value)return status('Enter spreadsheet rows first.');if(await download(makeExcel(value),filename(title||'Kaanchi spreadsheet','xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))status('Excel file created. Check your downloads or selected app.');}
    else if(current==='create_image'){if(!value)return status('Enter card text first.');pictureCard(title,value);status('PNG text card created. Check your downloads.');}
