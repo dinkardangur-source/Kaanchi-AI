@@ -61,7 +61,7 @@ $('#android-voice-start').addEventListener('click',async()=>{
   nativeStatus('Requesting Android microphone access…');
   await requestMicAccess(navigator.mediaDevices);
  }catch(error){
-  nativeStatus('Microphone unavailable. Open Android Settings → Apps → Kaanchi AI Mic Test → Permissions → Microphone, allow while using, and turn on microphone access in Quick Settings. Then try again.');
+  nativeStatus('Microphone capture failed ('+(error?.name||'UnknownError')+'). Check Android microphone access and close other recording apps, then try again. If it persists, send this exact error.');
   voiceBusy=false;nativeControls(false);return;
  }
  try{

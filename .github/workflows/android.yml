@@ -1,4 +1,4 @@
-name: Build Kaanchi AI Android microphone test APK
+name: Build Kaanchi AI Android audio-permission fix APK
 on:
   push:
     branches: [main]
@@ -18,32 +18,21 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test application
-        run: npm test
+        run: |
+          npm test
+          python -m unittest discover -s scripts -p 'test_*.py'
       - name: Install Capacitor Android 7
         run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7 @elevenlabs/client esbuild
       - name: Bundle direct Android voice client and select side-by-side test identity
         run: |
           npx esbuild src/android-voice.js --bundle --format=esm --platform=browser --outfile=dist/android-voice.bundle.js
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.micfix';c.appName='Kaanchi AI Mic Test';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.audiofix';c.appName='Kaanchi AI Audio Test';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
       - name: Scaffold native Android project
         run: |
           set -euo pipefail
           npx cap add android
           npx cap sync android
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('android/app/src/main/AndroidManifest.xml')
-          s=p.read_text()
-          for permission in ['android.permission.CAMERA','android.permission.RECORD_AUDIO']:
-              if permission not in s:
-                  s=s.replace('</manifest>',f'    <uses-permission android:name="{permission}" />\n</manifest>')
-          if 'android.hardware.camera' not in s:
-              s=s.replace('</manifest>','    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>')
-          p.write_text(s)
-          g=Path('android/app/build.gradle')
-          s=g.read_text().replace('versionName "1.0"','versionName "1.1.1"')
-          g.write_text(s)
-          PY
+          python scripts/configure_android.py
       - name: Ensure Android SDK 35 available
         run: |
           set -euo pipefail
@@ -58,20 +47,24 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-mic-fix-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-audio-fix-test.apk
       - name: Verify APK and package metadata
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-mic-fix-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-mic-fix-test.apk | tee apk-metadata.txt
-          grep -q "package: name='com.dinkar.kaanchiai.micfix'" apk-metadata.txt
-          sha256sum Kaanchi-AI-mic-fix-test.apk | tee SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-audio-fix-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-audio-fix-test.apk | tee apk-metadata.txt
+          grep -q "package: name='com.dinkar.kaanchiai.audiofix'" apk-metadata.txt
+          for permission in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
+            grep -Fq "uses-permission: name='android.permission.$permission'" apk-metadata.txt || { echo "::error::APK manifest missing $permission"; exit 1; }
+          done
+          echo "Verified packaged microphone, audio-settings and camera permissions."
+          sha256sum Kaanchi-AI-audio-fix-test.apk | tee SHA256SUMS.txt
           echo "Installable Android test build, debug signed. Not a production update baseline." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Kaanchi-AI-Microphone-test
+          name: Kaanchi-AI-Audio-fix-test
           path: |
-            Kaanchi-AI-mic-fix-test.apk
+            Kaanchi-AI-audio-fix-test.apk
             SHA256SUMS.txt
             apk-metadata.txt
           retention-days: 30

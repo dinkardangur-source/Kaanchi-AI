@@ -26,3 +26,7 @@ The Android GitHub Actions workflow builds a separate installable debug-signed t
 ## Android microphone test v1.1.1
 
 A separate debug-signed package (`com.dinkar.kaanchiai.micfix`, Kaanchi AI Mic Test) can be installed alongside v1.1.0 without deleting old data. The native build bundles the ElevenLabs JavaScript voice SDK and requests the microphone on the trusted app page before initiating an audio conversation. It preserves the browser widget for web use. Voice ID remains locally configured. Verify microphone/permissions and real conversation on Android before treating this as a production app.
+
+## Android audio-permission fix v1.1.2
+
+Capacitor's Android WebChromeClient requests both RECORD_AUDIO and MODIFY_AUDIO_SETTINGS for an audio capture request. The former test APK omitted MODIFY_AUDIO_SETTINGS, even though Android Settings showed microphone access allowed. Every new APK build explicitly declares and verifies both permissions (and CAMERA) in the final package. This side-by-side debug test uses package `com.dinkar.kaanchiai.audiofix`. The permanent source fix is committed; on-device verification is still required before promoting a production signed build.
