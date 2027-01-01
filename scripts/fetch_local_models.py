@@ -6,7 +6,7 @@ import tarfile
 import urllib.request
 
 FILES = [
- ("sherpa-onnx-static-link-onnxruntime-2.0.4.aar","https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar","0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"),
+ ("sherpa-onnx-static-link-onnxruntime-1.12.40.aar","https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-static-link-onnxruntime-1.12.40.aar","f6c225258b8528ab7537ff92fbb452df4c68d31632c19f45c8ddb9b56eea238d"),
  ("sherpa-onnx-whisper-tiny.tar.bz2","https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2","c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1"),
  ("vits-piper-ne_NP-google-x_low.tar.bz2","https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ne_NP-google-x_low.tar.bz2","135690fa3b6d43fe8c5f270c7bbb3fa927eed0a98d6ac07494a7ec70e7607ede"),
 ]
@@ -40,7 +40,7 @@ def main():
     (assets/"NOTICES.txt").write_text(Path("MODEL_NOTICES.md").read_text())
     licenses=assets/"licenses";licenses.mkdir(exist_ok=True)
     for spec in [
-      ("sherpa-onnx-LICENSE.txt","https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE","cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+      ("sherpa-onnx-LICENSE.txt","https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.12.40/LICENSE","cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
       ("openai-whisper-LICENSE.txt","https://raw.githubusercontent.com/openai/whisper/main/LICENSE","b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"),
       ("espeak-ng-COPYING.txt","https://raw.githubusercontent.com/espeak-ng/espeak-ng/master/COPYING","8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"),
       ("CC-BY-SA-4.0.txt","https://raw.githubusercontent.com/spdx/license-list-data/main/text/CC-BY-SA-4.0.txt","cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966")

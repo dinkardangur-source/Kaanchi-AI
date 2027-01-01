@@ -36,6 +36,10 @@ jobs:
           npx cap sync android
           python scripts/configure_models.py
           python scripts/fetch_local_models.py
+      - name: Exercise actual bundled model inference offline
+        run: |
+          python -m pip install --target .model-smoke-python 'sherpa-onnx==1.12.40' 'numpy'
+          PYTHONPATH=.model-smoke-python python scripts/smoke_local_models.py
       - name: Ensure SDK 35
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then sdkmanager 'platforms;android-35'; fi
