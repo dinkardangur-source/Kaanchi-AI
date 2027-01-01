@@ -1,0 +1,24 @@
+name: Hold previous APK release
+on:
+  push:
+    branches: ['release/pause-until-browser-test']
+    paths: ['.github/workflows/pause-previous-release.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  pause:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel only the pre-existing APK run
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/53103369207" --jq '.head_sha' | grep -Fx efb81505dd4db5f910be75f722094304f2ac3752
+          status="$(gh api "repos/$GH_REPO/actions/runs/53103369207" --jq '.status')"
+          if [ "$status" != completed ]; then
+            gh run cancel 53103369207 --repo "$GH_REPO"
+          fi
+          gh api "repos/$GH_REPO/actions/runs/53103369207" --jq '[.status,.conclusion]'
