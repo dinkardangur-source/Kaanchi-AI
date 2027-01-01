@@ -1,4 +1,5 @@
 import {parseCommand,runCommand} from './commands.js';
+import {requestMicAccess} from './mic.js';
 import {parseDeviceCommand,requestDeviceAction,initializeDeviceTools} from './device.js';
 const $=q=>document.querySelector(q);
 const safeRead=(k,def)=>{try{return JSON.parse(localStorage.getItem(k))??def}catch{return def}};
@@ -32,12 +33,51 @@ widget.addEventListener('elevenlabs-convai:call',event=>{
 });
 const voiceAgent=$('#voice-agent'),fallback=$('#voice-fallback');
 const validAgentId=id=>typeof id==='string' && /^agent_[A-Za-z0-9]{8,90}$/.test(id);
+const nativeVoice=Boolean(window.Capacitor?.isNativePlatform?.());
+let nativeAgent='',nativeSession=null,voiceBusy=false;
+const nativeStatus=message=>{$('#android-voice-status').textContent=message;};
+const nativeControls=(active,busy=false)=>{$('#android-voice-start').disabled=active||busy;$('#android-voice-stop').disabled=!active||busy;};
 function enableVoice(id){
  if(!validAgentId(id))return;
- widget.setAttribute('agent-id',id);widget.hidden=false;
  fallback.href='https://elevenlabs.io/app/talk-to?agent_id='+encodeURIComponent(id);fallback.hidden=false;
+ if(nativeVoice){
+  nativeAgent=id;$('#android-voice').hidden=false;widget.hidden=true;
+  nativeStatus('Ready. Tap Allow microphone & talk to start.');
+  return;
+ }
+ widget.setAttribute('agent-id',id);widget.hidden=false;
  const script=document.createElement('script');script.src='https://unpkg.com/@elevenlabs/convai-widget-embed';script.async=true;script.type='text/javascript';script.onerror=()=>show('The voice panel did not load. Reconnect to the internet or open the ElevenLabs link.');document.head.append(script);
 }
+async function stopNativeVoice(){
+ if(!nativeSession)return;
+ const session=nativeSession;nativeSession=null;
+ try{await session.endSession();}catch{}
+ nativeStatus('Conversation ended.');nativeControls(false);
+}
+$('#android-voice-start').addEventListener('click',async()=>{
+ if(!nativeAgent||voiceBusy||nativeSession)return;
+ voiceBusy=true;nativeControls(false,true);
+ try{
+  nativeStatus('Requesting Android microphone access…');
+  await requestMicAccess(navigator.mediaDevices);
+ }catch(error){
+  nativeStatus('Microphone unavailable. Open Android Settings → Apps → Kaanchi AI Mic Test → Permissions → Microphone, allow while using, and turn on microphone access in Quick Settings. Then try again.');
+  voiceBusy=false;nativeControls(false);return;
+ }
+ try{
+  nativeStatus('Microphone allowed. Connecting to Kaanchi…');
+  const {Conversation}=await import('./android-voice.bundle.js');
+  nativeSession=await Conversation.startSession({agentId:nativeAgent,connectionType:'websocket',clientTools:{
+    kaanchi_basic_command:({action,value})=>JSON.stringify(invoke(action,value)),
+    kaanchi_device_command:({action,title,value})=>JSON.stringify(requestDeviceAction(action,title,value))
+  },onConnect:()=>nativeStatus('Connected. बोल्नुहोस्!'),onDisconnect:()=>{nativeSession=null;nativeStatus('Conversation disconnected. Tap Talk to reconnect.');nativeControls(false);},onModeChange:({mode})=>nativeStatus(mode==='speaking'?'Kaanchi is speaking…':'Kaanchi is listening…'),onMessage:({message})=>{if(typeof message==='string')$('#android-voice-transcript').textContent=message;},onError:()=>nativeStatus('Voice connection interrupted. Check internet and your agent ID.')});
+  nativeControls(true);
+ }catch(error){nativeSession=null;nativeStatus('Microphone permission was granted, but voice connection failed. Check internet, agent ID and available voice credits.');nativeControls(false);}
+ finally{voiceBusy=false;}
+});
+$('#android-voice-stop').addEventListener('click',stopNativeVoice);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&nativeSession)stopNativeVoice();});
+window.addEventListener('pagehide',()=>{if(nativeSession)stopNativeVoice();});
 $('#voice-setup').addEventListener('submit',e=>{e.preventDefault();const id=voiceAgent.value.trim();if(!validAgentId(id)){show('Enter an authorized ElevenLabs agent ID. Never paste an API key.');return;}if(!safeStore('kaanchi-voice-agent',id)){show('Voice settings could not be saved.');return;}location.reload();});
 $('#voice-clear').addEventListener('click',()=>{safeStore('kaanchi-voice-agent','');location.reload();});
 const savedAgent=safeRead('kaanchi-voice-agent','');if(validAgentId(savedAgent)){voiceAgent.value=savedAgent;enableVoice(savedAgent);}

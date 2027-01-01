@@ -22,3 +22,7 @@ Open http://localhost:8000. For device installation or microphone/camera access,
 ## Android APK
 
 The Android GitHub Actions workflow builds a separate installable debug-signed test APK (package `com.dinkar.kaanchiai`). Download the `Kaanchi-AI-Android-test` artifact from the successful workflow run and unzip it. This is not a production signing baseline; use a permanent owner-controlled signing key before distributing a production APK. The app requires an authorized voice agent ID for optional ElevenLabs calls. Verify microphone/camera permissions, file picker and share/export behavior on the actual device. Typed time, notes, timer and Office commands work locally.
+
+## Android microphone test v1.1.1
+
+A separate debug-signed package (`com.dinkar.kaanchiai.micfix`, Kaanchi AI Mic Test) can be installed alongside v1.1.0 without deleting old data. The native build bundles the ElevenLabs JavaScript voice SDK and requests the microphone on the trusted app page before initiating an audio conversation. It preserves the browser widget for web use. Voice ID remains locally configured. Verify microphone/permissions and real conversation on Android before treating this as a production app.

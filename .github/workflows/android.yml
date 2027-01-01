@@ -1,4 +1,4 @@
-name: Build Kaanchi AI Android test APK
+name: Build Kaanchi AI Android microphone test APK
 on:
   push:
     branches: [main]
@@ -20,7 +20,11 @@ jobs:
       - name: Test application
         run: npm test
       - name: Install Capacitor Android 7
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7 @elevenlabs/client esbuild
+      - name: Bundle direct Android voice client and select side-by-side test identity
+        run: |
+          npx esbuild src/android-voice.js --bundle --format=esm --platform=browser --outfile=dist/android-voice.bundle.js
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.micfix';c.appName='Kaanchi AI Mic Test';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
       - name: Scaffold native Android project
         run: |
           set -euo pipefail
@@ -37,7 +41,7 @@ jobs:
               s=s.replace('</manifest>','    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>')
           p.write_text(s)
           g=Path('android/app/build.gradle')
-          s=g.read_text().replace('versionName "1.0"','versionName "1.1.0"')
+          s=g.read_text().replace('versionName "1.0"','versionName "1.1.1"')
           g.write_text(s)
           PY
       - name: Ensure Android SDK 35 available
@@ -54,20 +58,20 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-mic-fix-test.apk
       - name: Verify APK and package metadata
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-test.apk | tee apk-metadata.txt
-          grep -q "package: name='com.dinkar.kaanchiai'" apk-metadata.txt
-          sha256sum Kaanchi-AI-test.apk | tee SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-mic-fix-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-mic-fix-test.apk | tee apk-metadata.txt
+          grep -q "package: name='com.dinkar.kaanchiai.micfix'" apk-metadata.txt
+          sha256sum Kaanchi-AI-mic-fix-test.apk | tee SHA256SUMS.txt
           echo "Installable Android test build, debug signed. Not a production update baseline." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Kaanchi-AI-Android-test
+          name: Kaanchi-AI-Microphone-test
           path: |
-            Kaanchi-AI-test.apk
+            Kaanchi-AI-mic-fix-test.apk
             SHA256SUMS.txt
             apk-metadata.txt
           retention-days: 30
