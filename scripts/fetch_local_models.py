@@ -19,8 +19,8 @@ def get_pinned(tmp,name,url,digest):
 
 def extract_selected(archive,prefix,out,include):
     out.mkdir(parents=True,exist_ok=True)
-    with tarfile.open(archive) as tar:
-        for member in tar.getmembers():
+    with tarfile.open(archive,'r|bz2') as tar:
+        for member in tar:
             if not member.isfile() or not member.name.startswith(prefix+"/"):continue
             relative=Path(member.name[len(prefix)+1:])
             if relative.is_absolute() or ".." in relative.parts:raise ValueError("Invalid model member")
@@ -43,6 +43,6 @@ def main():
       ("sherpa-onnx-LICENSE.txt","https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE","cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
       ("openai-whisper-LICENSE.txt","https://raw.githubusercontent.com/openai/whisper/main/LICENSE","b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d"),
       ("espeak-ng-COPYING.txt","https://raw.githubusercontent.com/espeak-ng/espeak-ng/master/COPYING","8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"),
-      ("CC-BY-SA-4.0.txt","https://raw.githubusercontent.com/spdx/license-list-data/main/text/CC-BY-SA-4.0.txt","cde7883b9050a1104f4ac19a1572aafd51fbf4beba54966")
+      ("CC-BY-SA-4.0.txt","https://raw.githubusercontent.com/spdx/license-list-data/main/text/CC-BY-SA-4.0.txt","cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966")
     ]:shutil.copy(get_pinned(tmp,*spec),licenses/spec[0])
 if __name__=="__main__":main()
