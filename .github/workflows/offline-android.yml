@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,6 +42,13 @@ jobs:
         run: |
           python -m pip install --target .model-smoke-python 'sherpa-onnx==1.12.40' 'numpy'
           PYTHONPATH=.model-smoke-python python scripts/smoke_local_models.py
+      - name: Locate Android command-line SDK tools
+        run: |
+          set -euo pipefail
+          sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$sdkmanager_path"
+          dirname "$sdkmanager_path" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Ensure SDK 35
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then sdkmanager 'platforms;android-35'; fi
