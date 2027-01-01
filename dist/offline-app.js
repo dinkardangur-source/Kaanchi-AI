@@ -33,12 +33,15 @@ let listening=false;
 $('#offline-lang').value=safeRead('kaanchi-offline-lang','ne-NP');
 if(!['ne-NP','en-US'].includes(language()))$('#offline-lang').value='ne-NP';
 $('#offline-lang').addEventListener('change',()=>safeStore('kaanchi-offline-lang',language()));
+$('#offline-speaker').value=String(safeRead('kaanchi-model-speaker',0));
+$('#offline-speaker').addEventListener('change',()=>safeStore('kaanchi-model-speaker',Number($('#offline-speaker').value)));
+if(native&&speech()?.addListener)speech().addListener('recordingStarted',()=>voiceStatus('Listening on this phone… speak one command.')).catch(()=>{});
 $('#offline-auto-speak').checked=safeRead('kaanchi-offline-speak',true);
 $('#offline-auto-speak').addEventListener('change',()=>safeStore('kaanchi-offline-speak',$('#offline-auto-speak').checked));
 async function speak(message){
  if(!message)return;
  if(!native||!speech()){voiceStatus('Offline device speech requires the Android app. Text replies remain available.');return;}
- try{await speech().speak({text:message.slice(0,800),language:language()});}
+ try{await speech().speak({text:message.slice(0,800),language:language(),speaker:Number($('#offline-speaker').value)||0});}
  catch(e){voiceStatus(e.message||'No installed offline voice for this language. Try English or use text.');}
 }
 let lastSpoken='';
@@ -61,10 +64,10 @@ document.querySelectorAll('[data-command]').forEach(b=>b.addEventListener('click
 $('#offline-listen').addEventListener('click',async()=>{
  if(listening)return;
  if(!native||!speech()){voiceStatus('On-device speech recognition is available only in the Android app. Type a command.');return;}
- listening=true;$('#offline-listen').disabled=true;voiceStatus('Listening on this phone…');
+ listening=true;$('#offline-listen').disabled=true;voiceStatus('Preparing bundled speech model… wait for Listening.');
  try{const result=await speech().listen({language:language()});const text=String(result?.text??'').trim();
  if(!text){voiceStatus('No speech recognized. Try again or type.');return;}
- $('#command').value=text.slice(0,550);voiceStatus('Heard: '+text);runInput(text,true);
+ $('#command').value=text.slice(0,550);voiceStatus('Heard: '+text+' — review and tap Run.');$('#command').scrollIntoView({block:'center',behavior:'smooth'});
  }catch(e){voiceStatus(e.message||'Offline speech unavailable. Type a command.');}
  finally{listening=false;$('#offline-listen').disabled=false;}
 });

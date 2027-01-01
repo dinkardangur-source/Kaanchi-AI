@@ -1,4 +1,4 @@
-name: Build Kaanchi AI Offline Android APK
+name: Build Kaanchi AI Local Models Android APK
 on:
   push:
     branches: [main]
@@ -31,10 +31,11 @@ jobs:
             cp "dist/$f" "offline-assets/$f"
           done
           mv offline-assets/offline.html offline-assets/index.html
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.offline';c.appName='Kaanchi AI Offline';c.webDir='offline-assets';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.models';c.appName='Kaanchi AI Local Models';c.webDir='offline-assets';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
           npx cap add android
           npx cap sync android
-          python scripts/configure_offline.py
+          python scripts/configure_models.py
+          python scripts/fetch_local_models.py
       - name: Ensure SDK 35
         run: |
           if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then sdkmanager 'platforms;android-35'; fi
@@ -44,13 +45,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-Offline.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-Local-Models.apk
       - name: Verify offline APK and permissions
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-Offline.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-Offline.apk | tee apk-metadata.txt
-          grep -Fq "package: name='com.dinkar.kaanchiai.offline'" apk-metadata.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-Local-Models.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-Local-Models.apk | tee apk-metadata.txt
+          grep -Fq "package: name='com.dinkar.kaanchiai.models'" apk-metadata.txt
           for permission in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
             grep -Fq "uses-permission: name='android.permission.$permission'" apk-metadata.txt
           done
@@ -59,21 +60,26 @@ jobs:
           fi
           python - <<'PY'
           import zipfile
-          with zipfile.ZipFile('Kaanchi-AI-Offline.apk') as z:
+          with zipfile.ZipFile('Kaanchi-AI-Local-Models.apk') as z:
               assert 'assets/public/offline-app.js' in z.namelist()
               assert 'assets/public/offline-logic.js' in z.namelist()
               assert 'assets/public/android-voice.bundle.js' not in z.namelist()
               assert 'assets/public/app.js' not in z.namelist()
               dex=b''.join(z.read(n) for n in z.namelist() if n.endswith('.dex'))
               assert b'OfflineSpeechPlugin' in dex
+              assert 'assets/kaanchi-models/whisper/tiny-encoder.int8.onnx' in z.namelist()
+              assert 'assets/kaanchi-models/whisper/tiny-decoder.int8.onnx' in z.namelist()
+              assert 'assets/kaanchi-models/nepali-tts/ne_NP-google-x_low.onnx' in z.namelist()
+              assert 'assets/kaanchi-models/NOTICES.txt' in z.namelist()
+              assert 'lib/arm64-v8a/libsherpa-onnx-jni.so' in z.namelist()
           PY
-          sha256sum Kaanchi-AI-Offline.apk | tee SHA256SUMS.txt
-          echo "Verified no Internet permission. Android offline speech availability must be tested on the phone." >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Kaanchi-AI-Local-Models.apk | tee SHA256SUMS.txt
+          echo "Verified no Internet permission. Bundled multilingual Whisper and Nepali Piper assets verified. On-device testing still required." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Kaanchi-AI-Offline-Android
+          name: Kaanchi-AI-Local-Models-Android
           path: |
-            Kaanchi-AI-Offline.apk
+            Kaanchi-AI-Local-Models.apk
             SHA256SUMS.txt
             apk-metadata.txt
           retention-days: 30
