@@ -1,0 +1,7 @@
+.env*
+!.env.example
+.openai/
+node_modules/
+*.key
+*.jks
+*.keystore

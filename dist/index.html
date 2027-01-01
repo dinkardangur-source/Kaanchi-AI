@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101b1b"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Kaanchi AI — your Nepali voice companion and everyday assistant.">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-192.png">
+<title>Kaanchi AI • Your voice companion</title><link rel="stylesheet" href="./styles.css?v=3">
+</head>
+<body>
+<header><div class="brand"><img src="./icon-192.png" alt="" width="48" height="48"><div><strong>Kaanchi AI</strong><span>कान्छी एआई</span></div></div><button class="outline" id="install">Install app</button></header>
+<main>
+<section class="hero">
+<div class="intro"><span class="eyebrow">NEPALI VOICE COMPANION</span><h1>नमस्ते!<br><span>Let’s talk.</span></h1><p>Meet Kaanchi, your gentle, expressive conversational assistant. Ask for ideas, practice a conversation, or get a little help with your day.</p><div class="tags"><span>Nepali + English</span><span>Natural voice</span><span>Live conversation</span></div></div>
+<div class="voice-card">
+<div class="orb" aria-hidden="true"><div class="orb-core"><svg viewBox="0 0 100 100" fill="none"><path d="M23 50v-8m9 18V30m9 40V20m9 56V14m9 56V20m9 40V30m9 20v-8" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></div></div>
+<div class="voice-label"><h2>Talk to Kaanchi</h2><p>Tap the voice control to begin.</p></div>
+<form id="voice-setup"><label for="voice-agent">Voice agent ID (optional)</label><input id="voice-agent" type="text" placeholder="agent_…" maxlength="100" autocomplete="off"><button class="primary small" type="submit">Connect voice</button><button class="outline small" id="voice-clear" type="button">Disconnect</button></form><div class="voice-widget"><elevenlabs-convai hidden variant="full" action-text="Talk to Kaanchi" start-call-text="Start conversation" end-call-text="End conversation" avatar-image-url="./icon-512.png"></elevenlabs-convai></div>
+<p class="hint">Microphone permission and an internet connection are required. Calls may use your ElevenLabs plan credits.</p>
+<a class="fallback" id="voice-fallback" hidden target="_blank" rel="noopener noreferrer">Open ElevenLabs conversation if the voice panel doesn’t load</a>
+</div>
+</section>
+<section class="workspace" aria-label="Everyday tools">
+<div class="section-heading"><div><span class="eyebrow">EVERYDAY ESSENTIALS</span><h2>A little help, anytime.</h2></div><span id="connection" class="connection">Checking connection</span></div>
+<div class="tools-grid">
+<article class="card clock"><span class="card-icon" aria-hidden="true">◷</span><h3>Local time</h3><output id="clock">--:--</output><p id="date"></p></article>
+<article class="card timer"><span class="card-icon" aria-hidden="true">◴</span><h3>Timer</h3><output id="countdown" aria-live="off">00:00</output><form id="timer-form"><label class="sr-only" for="minutes">Minutes</label><input id="minutes" type="number" min="0.1" max="120" step="0.1" value="5" inputmode="decimal"><button type="submit" class="primary small">Start</button><button type="button" id="cancel-timer" class="outline small">Reset</button></form><p class="hint">Timers alert while the app is open, or show as expired when you return.</p></article>
+<article class="card notes"><span class="card-icon" aria-hidden="true">▤</span><h3>Quick notes</h3><form id="note-form"><label class="sr-only" for="note">Note text</label><textarea id="note" placeholder="Something to remember…" maxlength="500" rows="2"></textarea><button class="primary small" type="submit">Save note</button></form><ul id="notes-list"></ul><p class="hint">Notes are saved on this device only.</p></article>
+</div>
+<article class="command-card"><div><span class="eyebrow">VOICE OR TYPE</span><h3>Basic commands</h3><p>Try asking Kaanchi during a call, or type a command such as “Open camera”, “Create Word: …”, or “Set a timer for 5 minutes”.</p></div><div class="examples"><button type="button" data-command="What time is it?">What time is it?</button><button type="button" data-command="Set a timer for 5 minutes">Set a 5-minute timer</button><button type="button" data-command="Save note: Buy groceries">Save a note</button><button type="button" data-command="Show notes">Show notes</button></div><form id="command-form"><label class="sr-only" for="command">Type a basic command</label><input id="command" type="text" placeholder="Set a timer for 5 minutes" maxlength="550"><button type="submit" class="primary">Run</button></form><div role="status" aria-live="polite" id="result">Ready for a command. स्थानीय समय, टाइमर र नोटहरू यही एपमा चल्छन्।</div></article>
+</section>
+<section class="device-workspace" aria-label="Device and Office commands"><div class="section-heading"><div><span class="eyebrow">DEVICE &amp; OFFICE</span><h2>Let Kaanchi help you work.</h2></div><span class="connection">Review before actions</span></div><p class="device-intro">Ask in Nepali or English, or tap a tool. Device access and downloads require your confirmation.</p><div class="device-grid">
+<button class="device-tile" data-device-action="compose_message"><span>✉</span><strong>Draft message</strong><small>Write, copy or share</small></button>
+<button class="device-tile" data-device-action="open_folder"><span>▣</span><strong>Open folder</strong><small>Choose local files</small></button>
+<button class="device-tile" data-device-action="open_camera"><span>◉</span><strong>Open camera</strong><small>Permission + preview</small></button>
+<button class="device-tile" data-device-action="take_photo"><span>◎</span><strong>Take photo</strong><small>Capture and save</small></button>
+<button class="device-tile" data-device-action="open_image"><span>▧</span><strong>Open image</strong><small>Local picture preview</small></button>
+<button class="device-tile" data-device-action="open_word"><span class="office-word">W</span><strong>Open Word</strong><small>Microsoft web app</small></button>
+<button class="device-tile" data-device-action="open_excel"><span class="office-excel">X</span><strong>Open Excel</strong><small>Microsoft web app</small></button>
+<button class="device-tile" data-device-action="create_word"><span class="office-word">W+</span><strong>Create Word</strong><small>Download .docx</small></button>
+<button class="device-tile" data-device-action="create_excel"><span class="office-excel">X+</span><strong>Create Excel</strong><small>Download .xlsx</small></button>
+<button class="device-tile" data-device-action="create_image"><span>▨</span><strong>Create image</strong><small>PNG text card</small></button>
+</div><p class="hint device-note">This is a web app. It cannot silently launch native programs, access all folders, send messages, or use the camera without permission.</p></section>
+<footer><p>Kaanchi AI · Personal assistant<br><span>Voice powered by ElevenLabs. Notes and timers stay on this device.</span></p><button class="text-button" id="show-install">Installation help</button></footer>
+</main>
+<dialog id="install-help"><div class="dialog-head"><h2>Install Kaanchi AI</h2><button id="close-help" type="button" class="outline small" aria-label="Close installation help">Close</button></div><p>Get a dedicated app icon and standalone window without an app store.</p><ol><li><strong>Windows:</strong> open this page in Chrome or Edge and choose Install app in the address bar or browser menu.</li><li><strong>Android:</strong> open in Chrome, then menu → Install app or Add to Home screen.</li><li><strong>iPhone:</strong> open in Safari, tap Share → Add to Home Screen.</li></ol><p class="hint">Use the browser signed in to your ChatGPT account. App-install controls vary by browser; voice uses the internet.</p></dialog>
+<dialog id="device-dialog"><div class="dialog-head"><h2 id="device-title">Device action</h2><button id="device-close" class="outline small" type="button">Close</button></div><p id="device-description"></p><div id="device-form" hidden><label id="device-name-label" for="device-name">Title</label><input id="device-name" maxlength="150"><label id="device-value-label" for="device-value">Content</label><textarea id="device-value" maxlength="20000" rows="6"></textarea></div><div class="device-action-buttons"><button class="primary" id="device-confirm">Confirm</button><button class="outline" id="device-share" hidden>Share draft</button><button class="primary" id="capture-photo" hidden>Capture photo</button><a id="device-download-photo" class="download-link" hidden>Download photo</a></div><input id="folder-input" type="file" webkitdirectory multiple hidden><input id="files-input" type="file" multiple hidden aria-label="Choose local files"><input id="image-input" type="file" accept="image/*" hidden><input id="photo-input" type="file" accept="image/*" capture="environment" hidden aria-label="Use photo picker"><video id="device-video" autoplay playsinline muted hidden></video><img id="device-preview" alt="Selected or captured photo" hidden><ul id="device-files" hidden></ul><p id="device-status" role="status" aria-live="polite">Ready for your review.</p></dialog>
+<script type="module" src="./app.js?v=3"></script>
+</body></html>

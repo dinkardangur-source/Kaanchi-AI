@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parseDeviceCommand,deviceActionNames} from '../dist/device.js';
+import {makeWord,makeExcel,parseCSV,filename} from '../dist/office.js';
+test('device commands are strictly allowlisted, draft preserves original content',()=>{assert.equal(parseDeviceCommand('Open camera').action,'open_camera');assert.equal(parseDeviceCommand('Take a photo').action,'take_photo');assert.equal(parseDeviceCommand('फोटो खिच').action,'take_photo');assert.equal(parseDeviceCommand('Open folder').action,'open_folder');assert.deepEqual(parseDeviceCommand('Create a message: Hello Dinkar!'),{action:'compose_message',title:'',value:'Hello Dinkar!'});assert.equal(parseDeviceCommand('create excel: Name,Amount\nTea,50').action,'create_excel');assert.equal(parseDeviceCommand('run powershell'),null);assert.equal(deviceActionNames.length,10);});
+test('office exports are ZIP files, CSV correctly preserves quoted text',()=>{assert.deepEqual(parseCSV('Item,Price\r\n"Tea, hot",50'),[['Item','Price'],['Tea, hot','50']]);assert.throws(()=>parseCSV('"hello'),/closing quotation/);assert.deepEqual([...makeWord('नमस्ते','Example').slice(0,4)],[80,75,3,4]);assert.deepEqual([...makeExcel('Name,Price\nTea,50').slice(0,4)],[80,75,3,4]);assert.equal(filename('../draft','docx'),'.._draft.docx');});
