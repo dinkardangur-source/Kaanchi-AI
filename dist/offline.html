@@ -5,20 +5,20 @@
 <meta name="theme-color" content="#101b1b"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Kaanchi offline companion and local voice commands.">
 <link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-192.png">
-<title>Kaanchi AI Offline</title><link rel="stylesheet" href="./styles.css?v=3">
+<title>Kaanchi AI Offline Voice Test 2.1.1</title><link rel="stylesheet" href="./styles.css?v=3">
 </head>
 <body>
-<header><div class="brand"><img src="./icon-192.png" alt="" width="48" height="48"><div><strong>Kaanchi AI Offline</strong><span>कान्छी एआई</span></div></div><span class="connection">OFFLINE</span></header>
+<header><div class="brand"><img src="./icon-192.png" alt="" width="48" height="48"><div><strong>Kaanchi AI Offline 2.1.1</strong><span>कान्छी एआई</span></div></div><span class="connection">OFFLINE</span></header>
 <main>
 <section class="hero">
 <div class="intro"><span class="eyebrow">OFFLINE PERSONAL ASSISTANT</span><h1>नमस्ते!<br><span>Let’s talk.</span></h1><p>Kaanchi can run supported everyday commands on your phone, without paid cloud voice services.</p><div class="tags"><span>Nepali + English</span><span>Local commands</span><span>No cloud API</span></div></div>
 <div class="voice-card">
 <div class="orb" aria-hidden="true"><div class="orb-core"><svg viewBox="0 0 100 100" fill="none"><path d="M23 50v-8m9 18V30m9 40V20m9 56V14m9 56V20m9 40V30m9 20v-8" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></div></div>
-<div class="voice-label"><h2>Offline voice controls</h2><p>Tap to listen to one command. Bundled multilingual speech models; no phone language pack needed.</p></div>
+<div class="voice-label"><h2>Offline voice controls</h2><p>Tap to listen to one command. Use the green Android VOICE TEST button if controls are unresponsive.</p></div>
 <label for="offline-lang">Language / भाषा</label><select id="offline-lang"><option value="ne-NP">नेपाली</option><option value="en-US">English</option></select>
 <div class="examples"><button class="primary" id="offline-listen" type="button">🎙️ Listen once</button><button class="outline" id="offline-stop" type="button">Stop</button><button class="outline" id="offline-speak" type="button">Read reply</button></div>
 <label><input type="checkbox" id="offline-auto-speak" checked> Speak command replies</label><label for="offline-speaker">Nepali local voice (18 speakers)</label><select id="offline-speaker"><option value="0">Speaker 1</option><option value="1">Speaker 2</option><option value="2">Speaker 3</option><option value="3">Speaker 4</option><option value="4">Speaker 5</option><option value="5">Speaker 6</option><option value="6">Speaker 7</option><option value="7">Speaker 8</option><option value="8">Speaker 9</option><option value="9">Speaker 10</option><option value="10">Speaker 11</option><option value="11">Speaker 12</option><option value="12">Speaker 13</option><option value="13">Speaker 14</option><option value="14">Speaker 15</option><option value="15">Speaker 16</option><option value="16">Speaker 17</option><option value="17">Speaker 18</option></select><p class="hint">Local voice is not the original uploaded Kaanchi voice; English words may have Nepali pronunciation.</p>
-<p class="hint" id="offline-status" role="status" aria-live="polite">Offline mode. First voice use may take several seconds to load the model.</p>
+<p class="hint" id="offline-status" role="status" aria-live="polite">Starting app controls… If this does not change, tap the green VOICE TEST button.</p>
 <hr><h3>Original Kaanchi recording</h3><p class="hint">Import your MP3 once. It is stored on this device, not uploaded. This recording plays its original words only.</p>
 <input id="offline-audio-file" type="file" accept="audio/mpeg,audio/mp3,.mp3"><audio id="offline-audio" controls hidden preload="metadata"></audio>
 <button class="outline small" id="offline-audio-remove" type="button">Remove recording</button><p class="hint" id="offline-audio-status">No recording imported.</p>
@@ -49,5 +49,15 @@
 </main>
 
 <dialog id="device-dialog"><div class="dialog-head"><h2 id="device-title">Device action</h2><button id="device-close" class="outline small" type="button">Close</button></div><p id="device-description"></p><div id="device-form" hidden><label id="device-name-label" for="device-name">Title</label><input id="device-name" maxlength="150"><label id="device-value-label" for="device-value">Content</label><textarea id="device-value" maxlength="20000" rows="6"></textarea></div><div class="device-action-buttons"><button class="primary" id="device-confirm">Confirm</button><button class="outline" id="device-share" hidden>Share draft</button><button class="primary" id="capture-photo" hidden>Capture photo</button><a id="device-download-photo" class="download-link" hidden>Download photo</a></div><input id="folder-input" type="file" webkitdirectory multiple hidden><input id="files-input" type="file" multiple hidden aria-label="Choose local files"><input id="image-input" type="file" accept="image/*" hidden><input id="photo-input" type="file" accept="image/*" capture="environment" hidden aria-label="Use photo picker"><video id="device-video" autoplay playsinline muted hidden></video><img id="device-preview" alt="Selected or captured photo" hidden><ul id="device-files" hidden></ul><p id="device-status" role="status" aria-live="polite">Ready for your review.</p></dialog>
-<script type="module" src="./offline-app.js"></script>
+<script>
+(function(){
+ var status=document.getElementById('offline-status');
+ function fail(){if(!document.documentElement.dataset.kaanchiReady)status.textContent='App controls failed to load. Tap native VOICE TEST.';}
+ window.addEventListener('error',fail);
+ window.addEventListener('unhandledrejection',fail);
+ setTimeout(fail,8000);
+ document.getElementById('offline-listen').addEventListener('click',function(){if(!document.documentElement.dataset.kaanchiReady)status.textContent='App controls are not ready. Tap native VOICE TEST.';});
+})();
+</script>
+<script defer src="./offline-app.bundle.js"></script>
 </body></html>

@@ -1,4 +1,4 @@
-name: Build Kaanchi AI Local Models Android APK
+name: Build and test Kaanchi AI Offline Voice Fix APK
 on:
   push:
     branches: [main]
@@ -22,7 +22,7 @@ jobs:
           npm test
           python -m unittest discover -s scripts -p 'test_*.py'
       - name: Install Android wrapper and local file plugins
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7 esbuild@0.25.12
       - name: Package offline-only web assets
         run: |
           set -euo pipefail
@@ -31,7 +31,9 @@ jobs:
             cp "dist/$f" "offline-assets/$f"
           done
           mv offline-assets/offline.html offline-assets/index.html
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.models';c.appName='Kaanchi AI Local Models';c.webDir='offline-assets';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
+          npx --no-install esbuild dist/offline-app.js --bundle --format=iife --target=chrome80 --outfile=offline-assets/offline-app.bundle.js
+          node scripts/check_voice_bootstrap.cjs offline-assets/offline-app.bundle.js
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json'));c.appId='com.dinkar.kaanchiai.models';c.appName='Kaanchi AI Voice Fix';c.webDir='offline-assets';fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
           npx cap add android
           npx cap sync android
           python scripts/configure_models.py
@@ -49,13 +51,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-Local-Models.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../Kaanchi-AI-Voice-Fix.apk
       - name: Verify offline APK and permissions
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-Local-Models.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-Local-Models.apk | tee apk-metadata.txt
-          grep -Fq "package: name='com.dinkar.kaanchiai.models'" apk-metadata.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Kaanchi-AI-Voice-Fix.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Kaanchi-AI-Voice-Fix.apk | tee apk-metadata.txt
+          grep -Fq "package: name='com.dinkar.kaanchiai.models.voicefix'" apk-metadata.txt
           for permission in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
             grep -Fq "uses-permission: name='android.permission.$permission'" apk-metadata.txt
           done
@@ -64,8 +66,8 @@ jobs:
           fi
           python - <<'PY'
           import zipfile
-          with zipfile.ZipFile('Kaanchi-AI-Local-Models.apk') as z:
-              assert 'assets/public/offline-app.js' in z.namelist()
+          with zipfile.ZipFile('Kaanchi-AI-Voice-Fix.apk') as z:
+              assert 'assets/public/offline-app.bundle.js' in z.namelist()
               assert 'assets/public/offline-logic.js' in z.namelist()
               assert 'assets/public/android-voice.bundle.js' not in z.namelist()
               assert 'assets/public/app.js' not in z.namelist()
@@ -77,13 +79,58 @@ jobs:
               assert 'assets/kaanchi-models/NOTICES.txt' in z.namelist()
               assert 'lib/arm64-v8a/libsherpa-onnx-jni.so' in z.namelist()
           PY
-          sha256sum Kaanchi-AI-Local-Models.apk | tee SHA256SUMS.txt
-          echo "Verified no Internet permission. Bundled multilingual Whisper and Nepali Piper assets verified. On-device testing still required." >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Kaanchi-AI-Voice-Fix.apk | tee SHA256SUMS.txt
+          echo "Verified no Internet permission. Bundled multilingual Whisper and Nepali Piper assets verified. Android emulator testing follows." >> "$GITHUB_STEP_SUMMARY"
+      - name: Enable KVM and install emulator image
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd -n kaanchiTest -k 'system-images;android-35;google_apis;x86_64' --force
+      - name: Boot Android and exercise actual voice interface
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd kaanchiTest -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim > emulator.log 2>&1 &
+          trap 'adb logcat -d -t 500 || true; adb emu kill || true' EXIT
+          adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install -g Kaanchi-AI-Voice-Fix.apk
+          python scripts/check_native_voice_ui.py
       - uses: actions/upload-artifact@v4
         with:
-          name: Kaanchi-AI-Local-Models-Android
+          name: Kaanchi-AI-Voice-Fix-Android
           path: |
-            Kaanchi-AI-Local-Models.apk
+            Kaanchi-AI-Voice-Fix.apk
             SHA256SUMS.txt
             apk-metadata.txt
           retention-days: 30
+  publish-test-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: offline
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kaanchi-AI-Voice-Fix-Android
+          path: release
+      - name: Publish verified voice-fix test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          if gh release view v2.1.1 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Version already published; not overwriting existing release."
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/contents/MODEL_NOTICES.md?ref=$GITHUB_SHA" --jq '.content' | base64 -d > MODEL_NOTICES.md
+          gh release create v2.1.1 Kaanchi-AI-Voice-Fix.apk SHA256SUMS.txt MODEL_NOTICES.md --target "$GITHUB_SHA" --repo "$GH_REPO" --prerelease --title "Kaanchi AI Voice Fix v2.1.1" --notes "Offline test build with independent Android native Voice Test, visible voice status, bundled startup script and media-volume speech. Automated Android emulator test completed; actual phone microphone and recognition accuracy still need testing. No paid API or Internet permission. Debug-signed side-by-side package; preserve earlier app data. Original recording stays private."
+          expected="$(sha256sum Kaanchi-AI-Voice-Fix.apk | cut -d ' ' -f 1)"
+          gh api "repos/$GH_REPO/releases/tags/v2.1.1" | jq -e --arg digest "sha256:$expected" '.draft == false and .prerelease == true and any(.assets[]; .name == "Kaanchi-AI-Voice-Fix.apk" and .state == "uploaded" and .digest == $digest)'

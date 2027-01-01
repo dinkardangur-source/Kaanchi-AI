@@ -1,6 +1,16 @@
 package com.dinkar.kaanchiai.models;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.text.InputType;
+import android.view.ViewGroup;
+import org.json.JSONObject;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
@@ -99,6 +109,18 @@ public class OfflineSpeechPlugin extends Plugin {
         OfflineTtsConfig config=new OfflineTtsConfig();config.setModel(model);
         tts=new OfflineTts(null,config);return tts;
     }
+    interface VoiceResult {
+        void status(String message);
+        void success(String text);
+        void error(String message);
+    }
+    private String failure(String stage, Throwable error) {
+        String detail=error.getMessage();
+        return stage+" failed ("+error.getClass().getSimpleName()+")"+(detail==null?"":": "+detail.substring(0,Math.min(200,detail.length())));
+    }
+    private void report(VoiceResult callback,String message) { main.post(()->callback.status(message)); }
+    private void success(VoiceResult callback,String text) { main.post(()->callback.success(text)); }
+    private void error(VoiceResult callback,String message) { main.post(()->callback.error(message)); }
     @PluginMethod public void listen(PluginCall call){
         if(getPermissionState("microphone")!=PermissionState.GRANTED){requestPermissionForAlias("microphone",call,"microphonePermissionCallback");return;}
         begin(call);
@@ -106,33 +128,43 @@ public class OfflineSpeechPlugin extends Plugin {
     @PermissionCallback private void microphonePermissionCallback(PluginCall call){
         if(getPermissionState("microphone")!=PermissionState.GRANTED){call.reject("Microphone permission was denied.");return;}begin(call);
     }
-    private synchronized void begin(PluginCall call){
-        if(recordingBusy){call.reject("Already listening or processing.");return;}
+    private void begin(PluginCall call) {
+        beginVoice(call.getString("language","ne-NP"),new VoiceResult() {
+            public void status(String message){JSObject o=new JSObject();o.put("message",message);notifyListeners("voiceProgress",o);}
+            public void success(String text){JSObject out=new JSObject();out.put("text",text);call.resolve(out);}
+            public void error(String message){call.reject(message);}
+        });
+    }
+    private synchronized void beginVoice(String locale,VoiceResult callback){
+        if(recordingBusy){error(callback,"Already listening or processing. Wait or tap Stop.");return;}
         recordingBusy=true;
         int token=listenGeneration.incrementAndGet();
         speakGeneration.incrementAndGet();stopPlayback();
-        String language="en-US".equals(call.getString("language","ne-NP"))?"en":"ne";
+        String language="en-US".equals(locale)?"en":"ne";
         worker.execute(()->{
+            String stage="Opening offline speech model";
             try{
-                // Load local models before recording; never upload or persist captured speech.
+                report(callback,"Loading offline microphone model. First use can take several seconds…");
                 OfflineRecognizer local=asr(language);
-                if(token!=listenGeneration.get()){call.reject("Listening cancelled.");return;}
-                notifyListeners("recordingStarted",new JSObject());
-                float[] samples=record(token);
-                if(token!=listenGeneration.get()){call.reject("Listening cancelled.");return;}
-                if(samples.length<RATE/3){call.reject("No speech captured. Try again.");return;}
+                if(token!=listenGeneration.get()){error(callback,"Listening cancelled.");return;}
+                stage="Microphone capture";
+                float[] samples=record(token,callback);
+                if(token!=listenGeneration.get()){error(callback,"Listening cancelled.");return;}
+                if(samples.length<RATE/3){error(callback,"Microphone captured silence. Check mic access and speak close to the phone.");return;}
+                stage="Offline recognition";
+                report(callback,"Recognizing your speech locally…");
                 OfflineStream stream=local.createStream();
                 String result;
                 try{stream.acceptWaveform(samples,RATE);local.decode(stream);result=local.getResult(stream).getText();}
                 finally{stream.release();}
-                if(token!=listenGeneration.get()){call.reject("Listening cancelled.");return;}
-                if(result==null||result.trim().isEmpty()){call.reject("No speech recognized. Try a short command.");return;}
-                JSObject out=new JSObject();out.put("text",result.trim());call.resolve(out);
-            }catch(Throwable error){call.reject("Local speech model failed ("+error.getClass().getSimpleName()+"). Type a command or send this error.");}
+                if(token!=listenGeneration.get()){error(callback,"Listening cancelled.");return;}
+                if(result==null||result.trim().isEmpty()){error(callback,"No speech recognized. Try a short command.");return;}
+                success(callback,result.trim());
+            }catch(Throwable err){error(callback,failure(stage,err));}
             finally{recordingBusy=false;}
         });
     }
-    private float[] record(int token) throws Exception {
+    private float[] record(int token, VoiceResult callback) throws Exception {
         int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
         if(min<=0)throw new IllegalStateException("Audio recording unsupported");
         AudioRecord mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,4096));
@@ -140,9 +172,11 @@ public class OfflineSpeechPlugin extends Plugin {
         try{
             if(mic.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException("AudioRecord init failed");
             mic.startRecording();if(mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("Mic failed to start");
-            while(count<samples.length&&token==listenGeneration.get()){
+            report(callback,"Listening now. Speak one short command…");
+            long finish=android.os.SystemClock.elapsedRealtime()+12000;
+            while(count<samples.length&&token==listenGeneration.get()&&android.os.SystemClock.elapsedRealtime()<finish){
                 int n=mic.read(tmp,0,Math.min(tmp.length,samples.length-count));if(n<0)throw new IllegalStateException("Mic read failed");
-                if(n==0)continue;
+                if(n==0){Thread.sleep(10);continue;}
                 double total=0;for(int i=0;i<n;i++){float x=tmp[i]/32768f;samples[count+i]=x;total+=x*x;}count+=n;
                 double rms=Math.sqrt(total/n);
                 if(rms>0.008){voicedChunks++;quiet=0;}else if(voicedChunks>=3)quiet+=n;
@@ -153,32 +187,93 @@ public class OfflineSpeechPlugin extends Plugin {
         return Arrays.copyOf(samples,count);
     }
     @PluginMethod public void speak(PluginCall call){
-        String text=call.getString("text","").trim();
-        if(text.isEmpty()||text.length()>800){call.reject("Enter a short reply.");return;}
-        int speaker=Math.max(0,Math.min(17,call.getInt("speaker",0)));
+        speakVoice(call.getString("text",""),call.getInt("speaker",0),new VoiceResult() {
+            public void status(String message){JSObject o=new JSObject();o.put("message",message);notifyListeners("voiceProgress",o);}
+            public void success(String text){call.resolve();}
+            public void error(String message){call.reject(message);}
+        });
+    }
+    private void speakVoice(String input,int selected,VoiceResult callback){
+        String text=input.trim();
+        if(text.isEmpty()||text.length()>800){error(callback,"Enter a short reply.");return;}
+        int speaker=Math.max(0,Math.min(17,selected));
         int token=speakGeneration.incrementAndGet();stopPlayback();
         worker.execute(()->{
+            String stage="Local voice model";
             try{
+                report(callback,"Preparing offline speaker…");
                 OfflineTts local=ttsEngine();
-                if(token!=speakGeneration.get()) {call.reject("Speech cancelled.");return;}
+                if(token!=speakGeneration.get()) {error(callback,"Speech cancelled.");return;}
                 GeneratedAudio generated=local.generate(text,Math.min(speaker,Math.max(0,local.numSpeakers()-1)),1.0f);
-                if(token!=speakGeneration.get()) {call.reject("Speech cancelled.");return;}
+                if(token!=speakGeneration.get()) {error(callback,"Speech cancelled.");return;}
                 float[] audio=generated.getSamples();short[] pcm=new short[audio.length];
-                for(int i=0;i<audio.length;i++)pcm[i]=(short)(Math.max(-1f,Math.min(1f,audio[i]))*32767);
-                if(pcm.length==0){call.reject("Local voice returned no audio.");return;}
-                AudioTrack track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(generated.getSampleRate()).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(pcm.length*2).setTransferMode(AudioTrack.MODE_STATIC).build();
+                float peak=0;
+                for(int i=0;i<audio.length;i++){peak=Math.max(peak,Math.abs(audio[i]));pcm[i]=(short)(Math.max(-1f,Math.min(1f,audio[i]))*32767);}
+                if(pcm.length==0||peak<0.0001f){error(callback,"Local voice returned no audible audio.");return;}
+                stage="Media speaker";
+                AudioTrack track=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(generated.getSampleRate()).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(pcm.length*2).setTransferMode(AudioTrack.MODE_STATIC).build();
                 synchronized(playbackLock){
-                    if(token!=speakGeneration.get()){track.release();call.reject("Speech cancelled.");return;}
+                    if(token!=speakGeneration.get()){track.release();error(callback,"Speech cancelled.");return;}
                     if(track.getState()!=AudioTrack.STATE_INITIALIZED){track.release();throw new IllegalStateException("AudioTrack unavailable");}
                     int wrote=track.write(pcm,0,pcm.length,AudioTrack.WRITE_BLOCKING);
-                    if(wrote<=0){track.release();throw new IllegalStateException("Playback buffer unavailable");}
+                    if(wrote!=pcm.length){track.release();throw new IllegalStateException("Playback buffer incomplete");}
                     playback=track;track.play();
                 }
+                report(callback,"Playing voice through media speaker. Raise media volume if needed.");
                 long duration=(long)pcm.length*1000/generated.getSampleRate()+350;
                 main.postDelayed(()->{synchronized(playbackLock){if(playback==track)stopPlaybackLocked();}},duration);
-                call.resolve();
-            }catch(Throwable error){call.reject("Local Nepali voice failed ("+error.getClass().getSimpleName()+").");}
+                success(callback,"Voice generated and played ("+pcm.length+" samples).");
+            }catch(Throwable err){error(callback,failure(stage,err));}
         });
+    }
+
+    // Native diagnostic and voice input work even when the WebView JavaScript fails.
+    public void showNativePanel(){
+        android.app.Activity activity=getActivity();
+        LinearLayout box=new LinearLayout(activity);box.setOrientation(LinearLayout.VERTICAL);
+        int pad=(int)(18*activity.getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
+        TextView status=new TextView(activity);status.setText("Ready. Test speaker or tap Listen. No Internet required.");
+        Spinner language=new Spinner(activity);
+        ArrayAdapter<String> choices=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"नेपाली","English"});
+        language.setAdapter(choices);
+        EditText transcript=new EditText(activity);transcript.setHint("Recognized text");transcript.setSingleLine(false);transcript.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        Button listen=new Button(activity);listen.setText("Listen (native)");
+        Button test=new Button(activity);test.setText("Test speaker");
+        Button use=new Button(activity);use.setText("Use command in app");
+        Button stop=new Button(activity);stop.setText("Stop audio");
+        box.addView(status);box.addView(language);box.addView(listen);box.addView(test);box.addView(transcript);box.addView(use);box.addView(stop);
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Kaanchi offline voice 2.1.1").setView(box).setNegativeButton("Close",null).create();
+        VoiceResult recognition=new VoiceResult(){
+            public void status(String message){if(dialog.isShowing())status.setText(message);}
+            public void success(String text){if(dialog.isShowing()){transcript.setText(text);status.setText("Heard: "+text+" — review and use command.");listen.setEnabled(true);}}
+            public void error(String message){if(dialog.isShowing()){status.setText(message);listen.setEnabled(true);}}
+        };
+        listen.setOnClickListener(v->{
+            if(activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+                status.setText("Allow microphone permission, then tap Listen again.");
+                activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},4101);return;
+            }
+            status.setText("Preparing microphone…");listen.setEnabled(false);
+            beginVoice(language.getSelectedItemPosition()==1?"en-US":"ne-NP",recognition);
+        });
+        test.setOnClickListener(v->{
+            status.setText("Preparing voice…");test.setEnabled(false);
+            speakVoice("नमस्ते। म कान्छी हुँ। मेरो आवाज सुनिँदै छ?",0,new VoiceResult(){
+                public void status(String message){if(dialog.isShowing())status.setText(message);}
+                public void success(String text){if(dialog.isShowing()){status.setText(text+" Raise media volume if silent.");test.setEnabled(true);}}
+                public void error(String message){if(dialog.isShowing()){status.setText(message);test.setEnabled(true);}}
+            });
+        });
+        stop.setOnClickListener(v->{listenGeneration.incrementAndGet();speakGeneration.incrementAndGet();stopPlayback();status.setText("Stopping. Wait for model to finish…");});
+        use.setOnClickListener(v->{
+            String text=transcript.getText().toString().trim();
+            if(text.isEmpty()){status.setText("Speak or type a command first.");return;}
+            // Transfer reviewed text only; never execute without the user's separate Run tap.
+            String js="(function(){var e=document.getElementById('command');if(!e)return false;e.value="+JSONObject.quote(text.substring(0,Math.min(550,text.length())))+";e.scrollIntoView();return !!document.documentElement.dataset.kaanchiReady;})()";
+            getBridge().getWebView().evaluateJavascript(js,result->{if("true".equals(result))dialog.dismiss();else status.setText("App controls did not load. Voice recognition works; restart the app.");});
+        });
+        dialog.setOnDismissListener(d->{listenGeneration.incrementAndGet();speakGeneration.incrementAndGet();stopPlayback();});
+        dialog.show();
     }
     private void stopPlayback(){synchronized(playbackLock){stopPlaybackLocked();}}
     private void stopPlaybackLocked(){AudioTrack track=playback;playback=null;if(track!=null){try{track.stop();}catch(Exception ignored){}track.release();}}

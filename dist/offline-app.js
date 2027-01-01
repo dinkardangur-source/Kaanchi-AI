@@ -25,24 +25,33 @@ function invoke(action,value){try{const result=runCommand(action,value,env);show
 $('#timer-form').addEventListener('submit',e=>{e.preventDefault();invoke('set_timer',String(Math.round(Number($('#minutes').value)*60)))});
 $('#cancel-timer').addEventListener('click',()=>invoke('cancel_timer',''));
 $('#note-form').addEventListener('submit',e=>{e.preventDefault();if(invoke('save_note',$('#note').value).ok)$('#note').value='';});
-const native=window.Capacitor?.isNativePlatform?.();
-const speech=()=>window.Capacitor?.Plugins?.OfflineSpeech;
+const isNative=()=>Boolean(window.Capacitor?.isNativePlatform?.());
+const speech=()=>{
+ const cap=window.Capacitor;
+ const plugin=cap?.Plugins?.OfflineSpeech;
+ if(plugin && typeof plugin.listen==='function')return plugin;
+ if(isNative()&&typeof cap?.nativePromise==='function'){
+  return {listen:args=>cap.nativePromise('OfflineSpeech','listen',args),speak:args=>cap.nativePromise('OfflineSpeech','speak',args),stop:()=>cap.nativePromise('OfflineSpeech','stop',{})};
+ }
+ return null;
+};
 const language=()=>$('#offline-lang').value;
 const voiceStatus=m=>{$('#offline-status').textContent=m;};
-let listening=false;
+let listening=false, listenSequence=0;
 $('#offline-lang').value=safeRead('kaanchi-offline-lang','ne-NP');
 if(!['ne-NP','en-US'].includes(language()))$('#offline-lang').value='ne-NP';
 $('#offline-lang').addEventListener('change',()=>safeStore('kaanchi-offline-lang',language()));
 $('#offline-speaker').value=String(safeRead('kaanchi-model-speaker',0));
 $('#offline-speaker').addEventListener('change',()=>safeStore('kaanchi-model-speaker',Number($('#offline-speaker').value)));
-if(native&&speech()?.addListener)speech().addListener('recordingStarted',()=>voiceStatus('Listening on this phone… speak one command.')).catch(()=>{});
+
 $('#offline-auto-speak').checked=safeRead('kaanchi-offline-speak',true);
 $('#offline-auto-speak').addEventListener('change',()=>safeStore('kaanchi-offline-speak',$('#offline-auto-speak').checked));
 async function speak(message){
  if(!message)return;
- if(!native||!speech()){voiceStatus('Offline device speech requires the Android app. Text replies remain available.');return;}
- try{await speech().speak({text:message.slice(0,800),language:language(),speaker:Number($('#offline-speaker').value)||0});}
- catch(e){voiceStatus(e.message||'No installed offline voice for this language. Try English or use text.');}
+ voiceStatus('Preparing offline voice…');
+ if(!isNative()||!speech()){voiceStatus('Offline device speech requires the Android app. Text replies remain available.');return;}
+ try{await speech().speak({text:message.slice(0,800),language:language(),speaker:Number($('#offline-speaker').value)||0});voiceStatus('Voice generated. Check media volume if you cannot hear it.');}
+ catch(e){voiceStatus(e?.message||'Speaker error. Try the native VOICE TEST button.');}
 }
 let lastSpoken='';
 function runInput(input,fromVoice=false){
@@ -63,15 +72,17 @@ $('#command-form').addEventListener('submit',e=>{e.preventDefault();runInput($('
 document.querySelectorAll('[data-command]').forEach(b=>b.addEventListener('click',()=>{$('#command').value=b.dataset.command;$('#command').focus()}));
 $('#offline-listen').addEventListener('click',async()=>{
  if(listening)return;
- if(!native||!speech()){voiceStatus('On-device speech recognition is available only in the Android app. Type a command.');return;}
- listening=true;$('#offline-listen').disabled=true;voiceStatus('Preparing bundled speech model… wait for Listening.');
- try{const result=await speech().listen({language:language()});const text=String(result?.text??'').trim();
+ voiceStatus('Preparing microphone…');
+ if(!isNative()||!speech()){voiceStatus('Native voice bridge unavailable. Tap the Android VOICE TEST button.');return;}
+ listening=true;const seq=++listenSequence;$('#offline-listen').disabled=true;voiceStatus('Preparing bundled speech model… wait for Listening.');
+ const watchdog=setTimeout(()=>{if(seq===listenSequence&&listening)voiceStatus('Still waiting for the model / microphone. Tap Stop or use VOICE TEST.');},20000);
+ try{const result=await speech().listen({language:language()});if(seq!==listenSequence)return;const text=String(result?.text??'').trim();
  if(!text){voiceStatus('No speech recognized. Try again or type.');return;}
  $('#command').value=text.slice(0,550);voiceStatus('Heard: '+text+' — review and tap Run.');$('#command').scrollIntoView({block:'center',behavior:'smooth'});
- }catch(e){voiceStatus(e.message||'Offline speech unavailable. Type a command.');}
- finally{listening=false;$('#offline-listen').disabled=false;}
+ }catch(e){if(seq===listenSequence)voiceStatus(e?.message||'Offline speech unavailable. Try VOICE TEST.');}
+ finally{clearTimeout(watchdog);if(seq===listenSequence){listening=false;$('#offline-listen').disabled=false;}}
 });
-$('#offline-stop').addEventListener('click',async()=>{try{await speech()?.stop();}catch{} $('#offline-audio').pause();});
+$('#offline-stop').addEventListener('click',async()=>{listenSequence++;listening=false;$('#offline-listen').disabled=false;voiceStatus('Stopping voice…');try{await speech()?.stop();voiceStatus('Stopped.');}catch(e){voiceStatus(e?.message||'Voice stop unavailable.');} $('#offline-audio').pause();});
 $('#offline-speak').addEventListener('click',()=>speak(lastSpoken||$('#result').textContent));
 function audioDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open('kaanchi-offline-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function clipOp(mode,value){const db=await audioDb();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('clips',mode);const store=tx.objectStore('clips');const req=mode==='readonly'?store.get('recording'):value===null?store.delete('recording'):store.put(value,'recording');let result;req.onsuccess=()=>result=req.result;tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
@@ -80,4 +91,14 @@ $('#offline-audio-file').addEventListener('change',async e=>{const file=e.target
 $('#offline-audio-remove').addEventListener('click',async()=>{try{await clipOp('readwrite',null);showClip(null);$('#offline-audio-file').value='';}catch{$('#offline-audio-status').textContent='Unable to remove saved clip.';}});
 clipOp('readonly').then(showClip).catch(()=>{$('#offline-audio-status').textContent='Local recording storage unavailable.';});
 $('#connection').textContent='Offline • phone only';
-initializeDeviceTools();renderNotes();tick();setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();else{try{speech()?.stop();}catch{}$('#offline-audio').pause();}});
+// Voice controls are registered before optional listener or device features.
+document.documentElement.dataset.kaanchiReady='true';
+voiceStatus(isNative()?'Ready. Tap Listen or native VOICE TEST.':'Offline Android voice requires the installed APK.');
+try {
+ const plugin=speech();
+ if(isNative()&&typeof plugin?.addListener==='function'){
+  Promise.resolve(plugin.addListener('voiceProgress',event=>{if(event?.message)voiceStatus(event.message);})).catch(()=>{});
+ }
+}catch(e){voiceStatus('Voice events unavailable; Listen and VOICE TEST still work.');}
+try{initializeDeviceTools();}catch(e){show('Device tools could not initialize: '+(e?.message||e));}
+renderNotes();tick();setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();else{try{speech()?.stop();}catch{}$('#offline-audio').pause();}});

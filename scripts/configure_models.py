@@ -27,9 +27,9 @@ def main():
     manifest=Path("android/app/src/main/AndroidManifest.xml")
     manifest.write_text(configure_offline(manifest.read_text()))
     g=Path("android/app/build.gradle")
-    g.write_text(re.sub(r'versionName "[^"]+"', 'versionName "2.1.0"',g.read_text()))
+    g.write_text(re.sub(r'versionCode \d+', 'versionCode 211', re.sub(r'versionName "[^"]+"', 'versionName "2.1.1"',g.read_text())))
     with g.open("a") as gradle:
-        gradle.write("\ndependencies { implementation files('libs/sherpa-onnx.aar'); implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.21' }\n")
+        gradle.write("\nandroid { buildTypes { debug { applicationIdSuffix '.voicefix' } } }\ndependencies { implementation files('libs/sherpa-onnx.aar'); implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.21' }\n")
     target=Path("android/app/src/main/java/com/dinkar/kaanchiai/models")
     target.mkdir(parents=True,exist_ok=True)
     for java in Path("native/models").glob("*.java"): shutil.copyfile(java,target/java.name)
